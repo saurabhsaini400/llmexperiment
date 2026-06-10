@@ -1,0 +1,912 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Interactive Cloth Lab</title>
+    <style>
+        :root {
+            --bg: #0B0B0C;
+            --teal: #00F2FE;
+            --teal-dim: rgba(0, 242, 254, 0.4);
+            --white: #FFFFFF;
+            --grey: #8A8A93;
+            --panel-bg: rgba(15, 15, 18, 0.7);
+            --border: rgba(255, 255, 255, 0.08);
+            --border-hover: rgba(255, 255, 255, 0.2);
+            --font: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+        }
+
+        body {
+            background-color: var(--bg);
+            color: var(--white);
+            font-family: var(--font);
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+            position: fixed;
+        }
+
+        canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 0;
+            cursor: grab;
+        }
+        
+        canvas:active {
+            cursor: grabbing;
+        }
+
+        /* --- Header --- */
+        header {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 60px;
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 24px;
+            z-index: 10;
+        }
+
+        .header-left {
+            display: flex;
+            align-items: baseline;
+            gap: 12px;
+        }
+
+        .header-title {
+            color: var(--teal);
+            font-weight: 700;
+            font-size: 16px;
+            letter-spacing: 1px;
+            text-shadow: 0 0 12px var(--teal-dim);
+        }
+
+        .header-subtitle {
+            color: var(--grey);
+            font-size: 12px;
+            letter-spacing: 0.5px;
+        }
+
+        .header-nav {
+            display: flex;
+            gap: 32px;
+            position: absolute;
+            left: 50%;
+            transform: translateX(-50%);
+        }
+
+        .nav-link {
+            font-size: 12px;
+            font-weight: 600;
+            letter-spacing: 1.5px;
+            color: var(--grey);
+            cursor: pointer;
+            position: relative;
+            transition: color 0.3s;
+        }
+
+        .nav-link:hover {
+            color: var(--white);
+        }
+
+        .nav-link.active {
+            color: var(--white);
+        }
+
+        .nav-link.active::after {
+            content: '';
+            position: absolute;
+            bottom: -22px;
+            left: 0;
+            width: 100%;
+            height: 2px;
+            background: var(--teal);
+            box-shadow: 0 -2px 10px var(--teal);
+        }
+
+        .header-stats {
+            display: flex;
+            gap: 16px;
+            font-size: 12px;
+            font-family: monospace;
+            color: var(--grey);
+        }
+
+        .fps-counter {
+            color: var(--teal);
+            font-weight: bold;
+        }
+
+        /* --- Left Sidebar (Wind & Fan) --- */
+        .left-sidebar {
+            position: absolute;
+            left: 24px;
+            top: 50%;
+            transform: translateY(-50%);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 10;
+            gap: 90px; 
+        }
+
+        .fan-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 12px;
+        }
+
+        #fan-blades {
+            transform-origin: 50px 50px;
+        }
+
+        .wind-label {
+            font-size: 10px;
+            font-weight: 600;
+            letter-spacing: 2px;
+            color: var(--grey);
+        }
+
+        .vertical-slider-container {
+            height: 200px;
+            position: relative;
+            display: flex;
+            align-items: center;
+        }
+
+        input[type="range"].vertical {
+            -webkit-appearance: none;
+            width: 200px;
+            height: 4px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 2px;
+            outline: none;
+            transform: rotate(-90deg);
+            transform-origin: center;
+        }
+
+        input[type="range"].vertical::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: var(--teal);
+            box-shadow: 0 0 10px var(--teal);
+            cursor: pointer;
+            transition: transform 0.1s;
+        }
+        
+        input[type="range"].vertical::-webkit-slider-thumb:hover {
+            transform: scale(1.2);
+        }
+
+        /* --- Right Panel --- */
+        .right-panel {
+            position: absolute;
+            top: 84px;
+            right: 24px;
+            width: 260px;
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            background: var(--panel-bg);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 20px;
+            z-index: 10;
+        }
+
+        .panel-header {
+            font-size: 14px;
+            font-weight: 700;
+            letter-spacing: 1.5px;
+            margin-bottom: 24px;
+            color: var(--white);
+            border-bottom: 1px solid var(--border);
+            padding-bottom: 12px;
+        }
+
+        .control-group {
+            margin-bottom: 20px;
+        }
+
+        .control-group:last-child {
+            margin-bottom: 0;
+        }
+
+        .control-header {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 8px;
+            font-size: 11px;
+            font-weight: 600;
+            color: var(--grey);
+            letter-spacing: 1px;
+            text-transform: uppercase;
+        }
+
+        .control-val {
+            color: var(--teal);
+            font-family: monospace;
+        }
+
+        input[type="range"].horizontal {
+            -webkit-appearance: none;
+            width: 100%;
+            height: 4px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 2px;
+            outline: none;
+        }
+
+        /* Special background for the color hue slider */
+        input[type="range"].color-slider {
+            background: linear-gradient(to right, #ff0000, #ffff00, #00ff00, #00ffff, #0000ff, #ff00ff, #ff0000);
+        }
+
+        input[type="range"].horizontal::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            background: var(--white);
+            box-shadow: 0 0 8px rgba(255, 255, 255, 0.5);
+            cursor: pointer;
+            transition: background 0.2s, box-shadow 0.2s, transform 0.1s;
+        }
+
+        input[type="range"].horizontal::-webkit-slider-thumb:hover {
+            transform: scale(1.2);
+            box-shadow: 0 0 12px rgba(255, 255, 255, 0.8);
+        }
+    </style>
+</head>
+<body>
+
+    <canvas id="webgl-canvas"></canvas>
+
+    <header>
+        <div class="header-left">
+            <div class="header-title">Curtain experiment</div>
+            <div class="header-subtitle">Saurabh Saini</div>
+        </div>
+        <div class="header-nav">
+            <div class="nav-link active">SHOWCASE</div>
+            <div class="nav-link">PHYSICS</div>
+            <div class="nav-link">TEXTURE</div>
+            <div class="nav-link">CONTROLS</div>
+        </div>
+        <div class="header-stats">
+            <div class="fps-counter" id="fps-display">60 FPS</div>
+            <div>Mesh: 40x40 | 1600 Verts</div>
+        </div>
+    </header>
+
+    <aside class="left-sidebar">
+        <div class="fan-container">
+            <svg width="46" height="46" viewBox="0 0 100 100">
+                <circle cx="50" cy="50" r="46" fill="none" stroke="var(--border)" stroke-width="4"/>
+                <g id="fan-blades">
+                    <path d="M50 50 Q 65 20 50 10 Q 35 20 50 50" fill="var(--teal)"/>
+                    <path d="M50 50 Q 80 65 90 50 Q 80 35 50 50" fill="var(--teal)"/>
+                    <path d="M50 50 Q 35 80 50 90 Q 65 80 50 50" fill="var(--teal)"/>
+                    <path d="M50 50 Q 20 35 10 50 Q 20 65 50 50" fill="var(--teal)"/>
+                </g>
+                <circle cx="50" cy="50" r="8" fill="var(--white)"/>
+            </svg>
+            <div class="wind-label">WIND</div>
+        </div>
+        <div class="vertical-slider-container">
+            <input type="range" id="wind-slider" class="vertical" min="-100" max="100" value="30">
+        </div>
+    </aside>
+
+    <aside class="right-panel">
+        <div class="panel-header">SIMULATION</div>
+        
+        <div class="control-group">
+            <div class="control-header">
+                <span>Turbulence</span>
+                <span class="control-val" id="val-turbulence">45</span>
+            </div>
+            <input type="range" id="slider-turbulence" class="horizontal" min="0" max="100" value="45">
+        </div>
+
+        <div class="control-group">
+            <div class="control-header">
+                <span>Stiffness</span>
+                <span class="control-val" id="val-stiffness">75</span>
+            </div>
+            <input type="range" id="slider-stiffness" class="horizontal" min="0" max="100" value="75">
+        </div>
+
+        <div class="control-group">
+            <div class="control-header">
+                <span>Sheen</span>
+                <span class="control-val" id="val-sheen">60</span>
+            </div>
+            <input type="range" id="slider-sheen" class="horizontal" min="0" max="100" value="60">
+        </div>
+
+        <div class="control-group">
+            <div class="control-header">
+                <span>Color (Hue)</span>
+                <span class="control-val" id="val-color">185</span>
+            </div>
+            <input type="range" id="slider-color" class="horizontal color-slider" min="0" max="360" value="185">
+        </div>
+    </aside>
+
+    <script>
+        // ==========================================
+        // UI BINDINGS & STATE
+        // ==========================================
+        const UI = {
+            wind: 30,
+            turbulence: 45,
+            stiffness: 75,
+            sheen: 60,
+            colorHue: 185,
+            fpsEl: document.getElementById('fps-display'),
+            fanBlades: document.getElementById('fan-blades'),
+            fanRotation: 0,
+            updateVals: function() {
+                this.wind = parseFloat(document.getElementById('wind-slider').value);
+                this.turbulence = parseFloat(document.getElementById('slider-turbulence').value);
+                this.stiffness = parseFloat(document.getElementById('slider-stiffness').value);
+                this.sheen = parseFloat(document.getElementById('slider-sheen').value);
+                this.colorHue = parseFloat(document.getElementById('slider-color').value);
+                
+                document.getElementById('val-turbulence').innerText = this.turbulence;
+                document.getElementById('val-stiffness').innerText = this.stiffness;
+                document.getElementById('val-sheen').innerText = this.sheen;
+                document.getElementById('val-color').innerText = this.colorHue;
+            }
+        };
+
+        ['wind-slider', 'slider-turbulence', 'slider-stiffness', 'slider-sheen', 'slider-color'].forEach(id => {
+            document.getElementById(id).addEventListener('input', () => UI.updateVals());
+        });
+
+        // HSL to RGB utility for the shader color
+        function hslToRgb(h, s, l) {
+            h /= 360;
+            let r, g, b;
+            if (s === 0) { r = g = b = l; } 
+            else {
+                const hue2rgb = (p, q, t) => {
+                    if(t < 0) t += 1;
+                    if(t > 1) t -= 1;
+                    if(t < 1/6) return p + (q - p) * 6 * t;
+                    if(t < 1/2) return q;
+                    if(t < 2/3) return p + (q - p) * (2/3 - t) * 6;
+                    return p;
+                };
+                const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+                const p = 2 * l - q;
+                r = hue2rgb(p, q, h + 1/3);
+                g = hue2rgb(p, q, h);
+                b = hue2rgb(p, q, h - 1/3);
+            }
+            return [r, g, b];
+        }
+
+        // FPS tracking
+        let lastTime = performance.now();
+        let frames = 0;
+        setInterval(() => {
+            const now = performance.now();
+            const fps = Math.round((frames * 1000) / (now - lastTime));
+            UI.fpsEl.innerText = `${fps} FPS`;
+            frames = 0;
+            lastTime = now;
+        }, 1000);
+
+        // ==========================================
+        // MATH & MATRICES (Minimal Implementation)
+        // ==========================================
+        const MathUtils = {
+            normalize: (out, a) => {
+                let x = a[0], y = a[1], z = a[2];
+                let len = x * x + y * y + z * z;
+                if (len > 0) { len = 1 / Math.sqrt(len); out[0] = x * len; out[1] = y * len; out[2] = z * len; }
+                return out;
+            },
+            cross: (out, a, b) => {
+                let ax = a[0], ay = a[1], az = a[2], bx = b[0], by = b[1], bz = b[2];
+                out[0] = ay * bz - az * by; out[1] = az * bx - ax * bz; out[2] = ax * by - ay * bx;
+                return out;
+            },
+            sub: (out, a, b) => { out[0] = a[0]-b[0]; out[1] = a[1]-b[1]; out[2] = a[2]-b[2]; return out; },
+            dot: (a, b) => a[0]*b[0] + a[1]*b[1] + a[2]*b[2]
+        };
+
+        const Mat4 = {
+            create: () => new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]),
+            perspective: (out, fovy, aspect, near, far) => {
+                let f = 1.0 / Math.tan(fovy / 2);
+                let nf = 1 / (near - far);
+                out[0] = f / aspect; out[1] = 0; out[2] = 0; out[3] = 0;
+                out[4] = 0; out[5] = f; out[6] = 0; out[7] = 0;
+                out[8] = 0; out[9] = 0; out[10] = (far + near) * nf; out[11] = -1;
+                out[12] = 0; out[13] = 0; out[14] = (2 * far * near) * nf; out[15] = 0;
+                return out;
+            },
+            lookAt: (out, eye, center, up) => {
+                let x0, x1, x2, y0, y1, y2, z0, z1, z2, len,
+                    eyex = eye[0], eyey = eye[1], eyez = eye[2],
+                    upx = up[0], upy = up[1], upz = up[2],
+                    cx = center[0], cy = center[1], cz = center[2];
+                z0 = eyex - cx; z1 = eyey - cy; z2 = eyez - cz;
+                len = z0*z0 + z1*z1 + z2*z2;
+                if (len > 0) { len = 1 / Math.sqrt(len); z0 *= len; z1 *= len; z2 *= len; }
+                x0 = upy * z2 - upz * z1; x1 = upz * z0 - upx * z2; x2 = upx * z1 - upy * z0;
+                len = x0*x0 + x1*x1 + x2*x2;
+                if (len > 0) { len = 1 / Math.sqrt(len); x0 *= len; x1 *= len; x2 *= len; }
+                y0 = z1 * x2 - z2 * x1; y1 = z2 * x0 - z0 * x2; y2 = z0 * x1 - z1 * x0;
+                out[0] = x0; out[1] = y0; out[2] = z0; out[3] = 0;
+                out[4] = x1; out[5] = y1; out[6] = z1; out[7] = 0;
+                out[8] = x2; out[9] = y2; out[10] = z2; out[11] = 0;
+                out[12] = -(x0 * eyex + x1 * eyey + x2 * eyez);
+                out[13] = -(y0 * eyex + y1 * eyey + y2 * eyez);
+                out[14] = -(z0 * eyex + z1 * eyey + z2 * eyez);
+                out[15] = 1;
+                return out;
+            }
+        };
+
+        // ==========================================
+        // PHYSICS ENGINE
+        // ==========================================
+        const GRID_W = 40;
+        const GRID_H = 40;
+        const NUM_PARTICLES = GRID_W * GRID_H;
+        const SPACING = 0.6;
+        const TIMESTEP = 1 / 60;
+        const TIMESTEP_SQ = TIMESTEP * TIMESTEP;
+        const GRAVITY = -9.8;
+        const DRAG = 0.98;
+
+        const positions = new Float32Array(NUM_PARTICLES * 3);
+        const oldPositions = new Float32Array(NUM_PARTICLES * 3);
+        const normals = new Float32Array(NUM_PARTICLES * 3);
+        const constraints = [];
+
+        // Initialize Particles
+        for (let y = 0; y < GRID_H; y++) {
+            for (let x = 0; x < GRID_W; x++) {
+                const i = (y * GRID_W + x) * 3;
+                positions[i] = x * SPACING - (GRID_W * SPACING) / 2;     
+                positions[i+1] = (GRID_H * SPACING) / 2 - y * SPACING;   
+                positions[i+2] = 0;                                      
+                
+                oldPositions[i] = positions[i];
+                oldPositions[i+1] = positions[i+1];
+                oldPositions[i+2] = positions[i+2];
+            }
+        }
+
+        // Initialize Constraints
+        const addConstraint = (p1, p2, type) => {
+            const i1 = p1 * 3, i2 = p2 * 3;
+            const dx = positions[i1] - positions[i2];
+            const dy = positions[i1+1] - positions[i2+1];
+            const dz = positions[i1+2] - positions[i2+2];
+            const dist = Math.sqrt(dx*dx + dy*dy + dz*dz);
+            constraints.push({ p1: i1, p2: i2, restLength: dist, type });
+        };
+
+        for (let y = 0; y < GRID_H; y++) {
+            for (let x = 0; x < GRID_W; x++) {
+                const i = y * GRID_W + x;
+                // Structural
+                if (x < GRID_W - 1) addConstraint(i, i + 1, 'structural');
+                if (y < GRID_H - 1) addConstraint(i, i + GRID_W, 'structural');
+                // Shear
+                if (x < GRID_W - 1 && y < GRID_H - 1) {
+                    addConstraint(i, i + GRID_W + 1, 'shear');
+                    addConstraint(i + 1, i + GRID_W, 'shear');
+                }
+                // Bending
+                if (x < GRID_W - 2) addConstraint(i, i + 2, 'bending');
+                if (y < GRID_H - 2) addConstraint(i, i + GRID_W * 2, 'bending');
+            }
+        }
+
+        function calculateNormals() {
+            normals.fill(0);
+            const v1 = [0,0,0], v2 = [0,0,0], normal = [0,0,0];
+
+            for (let y = 0; y < GRID_H - 1; y++) {
+                for (let x = 0; x < GRID_W - 1; x++) {
+                    const i1 = (y * GRID_W + x) * 3;
+                    const i2 = (y * GRID_W + x + 1) * 3;
+                    const i3 = ((y + 1) * GRID_W + x) * 3;
+                    const i4 = ((y + 1) * GRID_W + x + 1) * 3;
+
+                    // Triangle 1
+                    MathUtils.sub(v1, [positions[i3], positions[i3+1], positions[i3+2]], [positions[i1], positions[i1+1], positions[i1+2]]);
+                    MathUtils.sub(v2, [positions[i2], positions[i2+1], positions[i2+2]], [positions[i1], positions[i1+1], positions[i1+2]]);
+                    MathUtils.cross(normal, v1, v2);
+                    for(let j=0; j<3; j++) { normals[i1+j] += normal[j]; normals[i2+j] += normal[j]; normals[i3+j] += normal[j]; }
+
+                    // Triangle 2
+                    MathUtils.sub(v1, [positions[i4], positions[i4+1], positions[i4+2]], [positions[i2], positions[i2+1], positions[i2+2]]);
+                    MathUtils.sub(v2, [positions[i3], positions[i3+1], positions[i3+2]], [positions[i2], positions[i2+1], positions[i2+2]]);
+                    MathUtils.cross(normal, v1, v2);
+                    for(let j=0; j<3; j++) { normals[i2+j] += normal[j]; normals[i3+j] += normal[j]; normals[i4+j] += normal[j]; }
+                }
+            }
+
+            for (let i = 0; i < NUM_PARTICLES * 3; i += 3) {
+                const n = [normals[i], normals[i+1], normals[i+2]];
+                MathUtils.normalize(n, n);
+                normals[i] = n[0]; normals[i+1] = n[1]; normals[i+2] = n[2];
+            }
+        }
+
+        const pointer = { active: false, x: 0, y: 0, index: -1, offset: [0,0,0] };
+        
+        function updatePhysics(time) {
+            const windStrength = UI.wind * 0.5;
+            const turbulenceFactor = UI.turbulence * 0.1;
+            const stiffnessRelaxation = 0.4 + (UI.stiffness / 100) * 0.6;
+            const iterations = Math.floor(4 + (UI.stiffness / 100) * 8);
+
+            // Animate Fan SVG
+            UI.fanRotation += UI.wind * 0.4;
+            UI.fanBlades.style.transform = `rotate(${UI.fanRotation}deg)`;
+
+            // 1. Apply Forces & Verlet Integration
+            for (let i = 0; i < NUM_PARTICLES * 3; i += 3) {
+                const gridY = Math.floor((i / 3) / GRID_W);
+                // PIN TOP ROW (Y=0)
+                if (gridY === 0) continue;
+                if (i === pointer.index && pointer.active) continue;
+
+                let px = positions[i], py = positions[i+1], pz = positions[i+2];
+                let vx = (px - oldPositions[i]) * DRAG;
+                let vy = (py - oldPositions[i+1]) * DRAG;
+                let vz = (pz - oldPositions[i+2]) * DRAG;
+
+                let ax = 0, ay = GRAVITY, az = 0;
+
+                if (windStrength !== 0) {
+                    const nx = normals[i], ny = normals[i+1], nz = normals[i+2];
+                    const wx = windStrength * 0.5;
+                    const wy = Math.sin(time*2 + px) * windStrength * 0.2;
+                    const wz = Math.cos(time*3 + py) * windStrength + 
+                               Math.sin(time*5 + px*0.5) * turbulenceFactor * Math.abs(windStrength);
+
+                    const dot = nx*wx + ny*wy + nz*wz;
+                    if (dot > 0) {
+                        ax += wx * dot;
+                        ay += wy * dot;
+                        az += wz * dot;
+                    }
+                }
+
+                oldPositions[i] = px; oldPositions[i+1] = py; oldPositions[i+2] = pz;
+                positions[i] = px + vx + ax * TIMESTEP_SQ;
+                positions[i+1] = py + vy + ay * TIMESTEP_SQ;
+                positions[i+2] = pz + vz + az * TIMESTEP_SQ;
+            }
+
+            // 2. Resolve Constraints
+            for (let iter = 0; iter < iterations; iter++) {
+                for (let c of constraints) {
+                    const i1 = c.p1, i2 = c.p2;
+                    let dx = positions[i2] - positions[i1];
+                    let dy = positions[i2+1] - positions[i1+1];
+                    let dz = positions[i2+2] - positions[i1+2];
+                    let dist = Math.sqrt(dx*dx + dy*dy + dz*dz);
+                    if (dist === 0) continue;
+
+                    let diff = (dist - c.restLength) / dist;
+                    let correction = diff * 0.5 * stiffnessRelaxation;
+                    if (c.type === 'bending') correction *= 0.5;
+
+                    let cx = dx * correction, cy = dy * correction, cz = dz * correction;
+
+                    // PIN TOP ROW Logic
+                    const p1Y = Math.floor((i1 / 3) / GRID_W);
+                    const p2Y = Math.floor((i2 / 3) / GRID_W);
+                    const p1Pinned = (p1Y === 0) || (i1 === pointer.index && pointer.active);
+                    const p2Pinned = (p2Y === 0) || (i2 === pointer.index && pointer.active);
+
+                    if (!p1Pinned && !p2Pinned) {
+                        positions[i1] += cx; positions[i1+1] += cy; positions[i1+2] += cz;
+                        positions[i2] -= cx; positions[i2+1] -= cy; positions[i2+2] -= cz;
+                    } else if (!p1Pinned && p2Pinned) {
+                        positions[i1] += cx*2; positions[i1+1] += cy*2; positions[i1+2] += cz*2;
+                    } else if (p1Pinned && !p2Pinned) {
+                        positions[i2] -= cx*2; positions[i2+1] -= cy*2; positions[i2+2] -= cz*2;
+                    }
+                }
+            }
+
+            calculateNormals();
+        }
+
+        // ==========================================
+        // WEBGL RENDERER
+        // ==========================================
+        const canvas = document.getElementById('webgl-canvas');
+        const gl = canvas.getContext('webgl2') || canvas.getContext('webgl');
+        if (!gl) alert("WebGL not supported");
+
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            gl.viewport(0, 0, canvas.width, canvas.height);
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        const VS_SRC = `
+            attribute vec3 aPosition;
+            attribute vec3 aNormal;
+            
+            uniform mat4 uProjectionMatrix;
+            uniform mat4 uViewMatrix;
+            uniform mat4 uModelMatrix;
+            
+            varying vec3 vNormal;
+            varying vec3 vViewPos;
+            varying vec3 vWorldPos;
+
+            void main() {
+                vec4 worldPos = uModelMatrix * vec4(aPosition, 1.0);
+                vWorldPos = worldPos.xyz;
+                vec4 viewPos = uViewMatrix * worldPos;
+                vViewPos = viewPos.xyz;
+                
+                vNormal = mat3(uModelMatrix) * aNormal;
+                gl_Position = uProjectionMatrix * viewPos;
+            }
+        `;
+
+        const FS_SRC = `
+            precision highp float;
+            
+            varying vec3 vNormal;
+            varying vec3 vViewPos;
+            varying vec3 vWorldPos;
+            
+            uniform vec3 uLightDir;
+            uniform float uSheen;
+            uniform vec3 uBaseColor;
+            
+            void main() {
+                vec3 N = normalize(vNormal);
+                if (!gl_FrontFacing) { N = -N; }
+                
+                vec3 L = normalize(uLightDir);
+                // Camera is at (0, 0, 35)
+                vec3 camPos = vec3(0.0, 0.0, 35.0);
+                vec3 W_V = normalize(camPos - vWorldPos);
+                vec3 H = normalize(L + W_V);
+                
+                float diff = max(dot(N, L), 0.0);
+                vec3 diffuse = uBaseColor * diff;
+                
+                vec3 ambient = uBaseColor * 0.15;
+                
+                float sheenIntensity = uSheen / 100.0;
+                float NdotH = max(dot(N, H), 0.0);
+                
+                float spec = pow(NdotH, 32.0) * sheenIntensity * 2.0;
+                vec3 specular = vec3(1.0, 1.0, 1.0) * spec;
+                
+                float rimFactor = 1.0 - max(dot(N, W_V), 0.0);
+                vec3 rimLightColor = mix(uBaseColor, vec3(1.0), 0.5);
+                vec3 rim = rimLightColor * pow(rimFactor, 3.0) * sheenIntensity * 1.5;
+                
+                vec3 finalColor = ambient + diffuse + specular + rim;
+                finalColor = pow(finalColor, vec3(1.0 / 2.2));
+                
+                gl_FragColor = vec4(finalColor, 1.0);
+            }
+        `;
+
+        function compileShader(type, source) {
+            const shader = gl.createShader(type);
+            gl.shaderSource(shader, source);
+            gl.compileShader(shader);
+            if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+                console.error(gl.getShaderInfoLog(shader));
+                gl.deleteShader(shader);
+                return null;
+            }
+            return shader;
+        }
+
+        const vs = compileShader(gl.VERTEX_SHADER, VS_SRC);
+        const fs = compileShader(gl.FRAGMENT_SHADER, FS_SRC);
+        const program = gl.createProgram();
+        gl.attachShader(program, vs);
+        gl.attachShader(program, fs);
+        gl.linkProgram(program);
+        gl.useProgram(program);
+
+        const posBuffer = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, posBuffer);
+        gl.bufferData(gl.ARRAY_BUFFER, positions, gl.DYNAMIC_DRAW);
+        const aPos = gl.getAttribLocation(program, "aPosition");
+        gl.enableVertexAttribArray(aPos);
+        gl.vertexAttribPointer(aPos, 3, gl.FLOAT, false, 0, 0);
+
+        const normBuffer = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, normBuffer);
+        gl.bufferData(gl.ARRAY_BUFFER, normals, gl.DYNAMIC_DRAW);
+        const aNorm = gl.getAttribLocation(program, "aNormal");
+        gl.enableVertexAttribArray(aNorm);
+        gl.vertexAttribPointer(aNorm, 3, gl.FLOAT, false, 0, 0);
+
+        const indices = [];
+        for (let y = 0; y < GRID_H - 1; y++) {
+            for (let x = 0; x < GRID_W - 1; x++) {
+                const i = y * GRID_W + x;
+                indices.push(i, i + GRID_W, i + 1);
+                indices.push(i + 1, i + GRID_W, i + GRID_W + 1);
+            }
+        }
+        const indexBuffer = gl.createBuffer();
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indexBuffer);
+        gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(indices), gl.STATIC_DRAW);
+
+        const projMat = Mat4.create();
+        const viewMat = Mat4.create();
+        const modelMat = Mat4.create();
+
+        const uProj = gl.getUniformLocation(program, "uProjectionMatrix");
+        const uView = gl.getUniformLocation(program, "uViewMatrix");
+        const uModel = gl.getUniformLocation(program, "uModelMatrix");
+        const uLightDir = gl.getUniformLocation(program, "uLightDir");
+        const uSheen = gl.getUniformLocation(program, "uSheen");
+        const uBaseColor = gl.getUniformLocation(program, "uBaseColor");
+
+        gl.enable(gl.DEPTH_TEST);
+        gl.disable(gl.CULL_FACE);
+
+        // ==========================================
+        // INTERACTION (Mouse/Touch Dragging)
+        // ==========================================
+        function getRay(e) {
+            const rect = canvas.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+            const ndcX = (x / rect.width) * 2 - 1;
+            const ndcY = -(y / rect.height) * 2 + 1;
+            return { ndcX, ndcY };
+        }
+
+        function handleDown(e) {
+            const { ndcX, ndcY } = getRay(e.touches ? e.touches[0] : e);
+            
+            const fov = 45 * Math.PI / 180;
+            const aspect = canvas.width / canvas.height;
+            const distanceToPlane = 35; // Camera Z
+            
+            const planeH = 2 * Math.tan(fov / 2) * distanceToPlane;
+            const planeW = planeH * aspect;
+
+            const worldX = ndcX * (planeW / 2); // Camera is centered at X=0
+            const worldY = ndcY * (planeH / 2); // Camera is centered at Y=0
+
+            let minD = Infinity;
+            let closest = -1;
+            for(let i=0; i<NUM_PARTICLES*3; i+=3) {
+                // Don't grab the pinned top edge
+                if (Math.floor((i/3) / GRID_W) === 0) continue; 
+                
+                const dx = positions[i] - worldX;
+                const dy = positions[i+1] - worldY;
+                const d = dx*dx + dy*dy;
+                if(d < minD && d < 25) {
+                    minD = d;
+                    closest = i;
+                }
+            }
+
+            if(closest !== -1) {
+                pointer.active = true;
+                pointer.index = closest;
+                pointer.offset = [positions[closest] - worldX, positions[closest+1] - worldY, 0];
+            }
+        }
+
+        function handleMove(e) {
+            if (!pointer.active) return;
+            const { ndcX, ndcY } = getRay(e.touches ? e.touches[0] : e);
+            
+            const fov = 45 * Math.PI / 180;
+            const aspect = canvas.width / canvas.height;
+            const distanceToPlane = 35; 
+            const planeH = 2 * Math.tan(fov / 2) * distanceToPlane;
+            const planeW = planeH * aspect;
+
+            const worldX = ndcX * (planeW / 2);
+            const worldY = ndcY * (planeH / 2);
+
+            positions[pointer.index] = worldX + pointer.offset[0];
+            positions[pointer.index+1] = worldY + pointer.offset[1];
+            positions[pointer.index+2] = 5.0; 
+        }
+
+        function handleUp() { pointer.active = false; }
+
+        canvas.addEventListener('mousedown', handleDown);
+        window.addEventListener('mousemove', handleMove);
+        window.addEventListener('mouseup', handleUp);
+        canvas.addEventListener('touchstart', handleDown);
+        window.addEventListener('touchmove', handleMove, {passive:false});
+        window.addEventListener('touchend', handleUp);
+
+        // ==========================================
+        // MAIN LOOP
+        // ==========================================
+        let startTime = performance.now();
+
+        function render(now) {
+            frames++;
+            const time = (now - startTime) / 1000;
+
+            updatePhysics(time);
+
+            gl.bindBuffer(gl.ARRAY_BUFFER, posBuffer);
+            gl.bufferSubData(gl.ARRAY_BUFFER, 0, positions);
+            gl.bindBuffer(gl.ARRAY_BUFFER, normBuffer);
+            gl.bufferSubData(gl.ARRAY_BUFFER, 0, normals);
+
+            gl.clearColor(11/255, 11/255, 12/255, 1.0);
+            gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+            Mat4.perspective(projMat, 45 * Math.PI / 180, canvas.width / canvas.height, 0.1, 1000.0);
+            
+            // Center the camera to view the top-hanging cloth
+            Mat4.lookAt(viewMat, [0, 0, 35], [0, 0, 0], [0, 1, 0]);
+
+            gl.uniformMatrix4fv(uProj, false, projMat);
+            gl.uniformMatrix4fv(uView, false, viewMat);
+            gl.uniformMatrix4fv(uModel, false, modelMat);
+
+            const lDir = [0.5, 1.0, 1.0];
+            MathUtils.normalize(lDir, lDir);
+            gl.uniform3fv(uLightDir, lDir);
+            gl.uniform1f(uSheen, UI.sheen);
+            
+            // Convert UI Hue to RGB and send to Shader
+            const colorRgb = hslToRgb(UI.colorHue, 0.8, 0.5);
+            gl.uniform3fv(uBaseColor, colorRgb);
+
+            gl.drawElements(gl.TRIANGLES, indices.length, gl.UNSIGNED_SHORT, 0);
+
+            requestAnimationFrame(render);
+        }
+
+        UI.updateVals();
+        calculateNormals();
+        requestAnimationFrame(render);
+    </script>
+</body>
+</html>
